@@ -1,0 +1,32 @@
+{
+  "name": "@synapse/api",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/apps/api/src/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "@nestjs/platform-express": "^11",
+    "@nestjs/swagger": "^11",
+    "express": "^5",
+    "express-session": "^1.18",
+    "connect-pg-simple": "^10",
+    "helmet": "^8",
+    "pg": "^8",
+    "ioredis": "^5",
+    "kafkajs": "^2.2",
+    "prom-client": "^15",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/express": "^5",
+    "@types/express-session": "^1.18",
+    "@types/connect-pg-simple": "^7",
+    "@types/pg": "^8",
+    "typescript": "~5.9.0"
+  }
+}

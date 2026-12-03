@@ -1,0 +1,21 @@
+{
+  "name": "do-thi-kien-thuc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "connect-pg-simple": "10.0.0",
+    "cytoscape": "3.31.2",
+    "express": "5.1.0",
+    "express-rate-limit": "8.1.0",
+    "express-session": "1.18.2",
+    "helmet": "8.1.0",
+    "pg": "8.16.3",
+    "prom-client": "15.1.3"
+  }
+}

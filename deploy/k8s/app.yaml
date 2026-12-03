@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synapse-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: synapse-app
+  template:
+    metadata:
+      labels:
+        app: synapse-app
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: synapse-app
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: APP_ORIGIN
+              value: https://knowledge.example.com
+            - name: TRUST_PROXY
+              value: "1"
+            - name: PGHOST
+              value: synapse-db
+            - name: PGUSER
+              value: synapse
+            - name: PGDATABASE
+              value: synapse
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: synapse-secrets
+                  key: POSTGRES_PASSWORD
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: synapse-secrets
+                  key: SESSION_SECRET
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: synapse-web
+spec:
+  selector:
+    app: synapse-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

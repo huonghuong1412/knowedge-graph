@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1020">
+  <title>Synapse · Đồ thị kiến thức</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/assets/cytoscape.min.js" defer></script>
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span> Synapse</div>
+    <button id="sample-button" class="quiet" type="button" hidden>Mở đồ thị mẫu</button>
+    <div id="account" class="account" hidden>
+      <span id="account-email"></span>
+      <button id="logout" class="quiet" type="button">Đăng xuất</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="auth" class="auth-card" hidden>
+      <h1 id="auth-title">Đăng nhập</h1>
+      <form id="auth-form">
+        <label>Email<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label>Mật khẩu<input name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></label>
+        <small id="password-help" hidden>Ít nhất 12 ký tự.</small>
+        <button id="auth-submit" class="primary">Đăng nhập</button>
+      </form>
+      <button id="auth-switch" class="quiet" type="button">Tạo tài khoản</button>
+    </section>
+
+    <section id="workspace" class="workspace" hidden>
+      <div class="workspace-heading">
+        <div>
+          <h1 id="workspace-title">Đồ thị kiến thức</h1>
+          <p id="graph-summary"></p>
+        </div>
+        <div class="heading-actions">
+          <button id="close-sample" class="quiet" type="button" hidden>Quay về đăng nhập</button>
+          <button id="new-note" class="primary" type="button">＋ Ghi chú mới</button>
+        </div>
+      </div>
+      <div class="board">
+        <div id="graph" aria-label="Đồ thị các ghi chú" role="region"></div>
+        <div class="graph-tools">
+          <div class="search">
+            <label class="sr-only" for="search">Tìm ghi chú</label>
+            <input id="search" type="search" placeholder="Tìm ghi chú…" autocomplete="off">
+            <div id="search-results" class="search-results" hidden></div>
+          </div>
+          <button id="fit" type="button">Hiện toàn bộ</button>
+        </div>
+        <div class="zoom">
+          <button id="zoom-in" type="button" aria-label="Phóng to">+</button>
+          <button id="zoom-out" type="button" aria-label="Thu nhỏ">−</button>
+        </div>
+        <div id="empty" class="empty" hidden>
+          <div class="empty-neuron" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h2>Bắt đầu từ một ghi chú</h2>
+          <p>Thêm kiến thức bạn vừa đọc, rồi nối nó với các ghi chú liên quan.</p>
+          <button id="first-note" class="primary" type="button">Tạo ghi chú đầu tiên</button>
+        </div>
+        <aside id="detail" class="detail" aria-labelledby="note-title" hidden>
+          <button id="close-detail" class="close quiet" type="button" aria-label="Đóng ghi chú">×</button>
+          <h2 id="note-title"></h2>
+          <p id="note-body"></p>
+          <a id="note-source" target="_blank" rel="noopener noreferrer" hidden>Mở nguồn</a>
+          <div class="detail-actions">
+            <button id="focus" type="button">Nút lân cận</button>
+            <button id="edit" type="button">Sửa</button>
+            <button id="new-link" class="primary" type="button">＋ Liên kết</button>
+            <button id="delete-note" class="danger" type="button">Xóa ghi chú</button>
+          </div>
+          <div id="related" class="related"></div>
+        </aside>
+      </div>
+    </section>
+    <p id="status" class="status" role="status" hidden></p>
+  </main>
+
+  <dialog id="note-dialog" aria-labelledby="note-dialog-title">
+    <form id="note-form">
+      <h2 id="note-dialog-title"></h2>
+      <label>Tiêu đề<input name="title" maxlength="120" required></label>
+      <label>Nội dung<textarea name="body" rows="7" maxlength="20000"></textarea></label>
+      <label>Đường dẫn nguồn<input name="sourceUrl" type="url" maxlength="2048" placeholder="https://"></label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button data-close type="button">Hủy</button>
+        <button class="primary">Lưu ghi chú</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="link-dialog" aria-labelledby="link-dialog-title">
+    <form id="link-form">
+      <h2 id="link-dialog-title">Tạo liên kết</h2>
+      <p id="link-source"></p>
+      <label>Ghi chú đích<select name="target" required></select></label>
+      <label>Mối liên hệ<input name="label" maxlength="80" placeholder="Ví dụ: là nền tảng cho" required></label>
+      <p class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button data-close type="button">Hủy</button>
+        <button class="primary">Nối ghi chú</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
