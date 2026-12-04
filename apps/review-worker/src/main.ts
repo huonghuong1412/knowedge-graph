@@ -50,29 +50,6 @@ class ReviewConsumer implements OnApplicationShutdown {
     return response.json() as Promise<T>
   }
 
-  private async reviewLease(id: string, lease: ReviewLease, heartbeat: EachMessagePayload['heartbeat']): Promise<ReviewOutcome> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const attemptId = randomUUID()
-      let review
-      try {
-        review = await this.reviewer.review(lease)
-      } catch (error) {
-        if (!(error instanceof ReviewError)) throw error
-        if (error.usage) {
-          await this.internal(id, 'usage/' + attemptId, 'PUT', { ...error.usage, token: lease.token })
-        }
-        if (!error.retryable || attempt === 2) break
-        retries.inc()
-        await delay(1000 * (attempt + 1))
-        await heartbeat()
-        continue
-      }
-      await this.internal(id, 'usage/' + attemptId, 'PUT', { ...review.usage, token: lease.token })
-      return { status: 'completed', feedback: review.feedback }
-    }
-    return { status: 'failed' }
-  }
-
   private async handle({ message, heartbeat }: EachMessagePayload) {
     let id: unknown
     try {
@@ -93,7 +70,27 @@ class ReviewConsumer implements OnApplicationShutdown {
           await heartbeat()
           continue
         }
-        const outcome = await this.reviewLease(id, claim.lease, heartbeat)
+        let outcome: ReviewOutcome = { status: 'failed' }
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const attemptId = randomUUID()
+          let review
+          try {
+            review = await this.reviewer.review(claim.lease)
+          } catch (error) {
+            if (!(error instanceof ReviewError)) throw error
+            if (error.usage) {
+              await this.internal(id, 'usage/' + attemptId, 'PUT', { ...error.usage, token: claim.lease.token })
+            }
+            if (!error.retryable || attempt === 2) break
+            retries.inc()
+            await delay(1000 * (attempt + 1))
+            await heartbeat()
+            continue
+          }
+          await this.internal(id, 'usage/' + attemptId, 'PUT', { ...review.usage, token: claim.lease.token })
+          outcome = { status: 'completed', feedback: review.feedback }
+          break
+        }
         const result = await this.internal<{ accepted: boolean }>(
           id, 'result', 'PUT', { ...outcome, token: claim.lease.token }
         )
