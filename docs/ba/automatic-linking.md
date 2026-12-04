@@ -1,12 +1,12 @@
 # Phân loại và tự nối ghi chú · Đặc tả nghiệp vụ
 
-Khi tạo ghi chú, người dùng nhập nội dung, yêu cầu AI review rồi bấm lưu như trước. Chủ đề AI đề xuất xuất hiện trong phần review và trong ngăn chi tiết sau khi lưu. Người dùng không cần chọn vị trí của ghi chú trên đồ thị.
+Khi tạo ghi chú, người dùng có thể lưu ngay hoặc yêu cầu AI review. Nếu dùng kết quả review, chủ đề AI đề xuất xuất hiện trong phần review và ngăn chi tiết sau khi lưu. Ghi chú lưu trực tiếp từ tổng quan xuất hiện trong **Chưa phân loại**. Ghi chú tạo trong một topic được lưu vào topic đó.
 
 | Tình huống | Kết quả |
 |---|---|
 | Kho chưa có ghi chú | Ghi chú đầu tiên xuất hiện thành một nút độc lập. |
-| Có ghi chú liên quan | Nút mới nối tới ghi chú phù hợp nhất đã có trong kho. |
-| Các ghi chú liên quan ngang nhau hoặc không có dấu hiệu liên quan | Nút mới nối tới ghi chú mới nhất trong số các lựa chọn tương ứng. |
+| Có ghi chú liên quan | Synapse ưu tiên nối nút mới với các ghi chú phù hợp trong cùng topic. |
+| Không có dấu hiệu liên quan | Nút mới xuất hiện độc lập. |
 | Có tài khoản khác lưu cùng chủ đề | Ghi chú chỉ nối với các nút trong kho của tài khoản hiện tại. |
 | Người dùng thấy cạnh chưa phù hợp | Có thể xóa cạnh và tạo liên kết khác bằng các thao tác hiện có. |
 

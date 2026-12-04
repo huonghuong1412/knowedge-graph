@@ -20,3 +20,7 @@ Mỗi thay đổi phải qua kiểm tra tự động trước khi được đưa
 | Cập nhật một Pod | Kho kiến thức vẫn còn trong PostgreSQL. |
 | Một số review bị chậm | Dashboard cho thấy các tác vụ đang chờ để người vận hành điều tra. |
 | Bản triển khai lỗi | GitHub hiển thị job thất bại. Người vận hành có thể triển khai lại phiên bản tương thích trước. |
+
+## Xem dữ liệu trong môi trường local
+
+Người vận hành có thể bật Adminer để kiểm tra dữ liệu PostgreSQL bằng trình duyệt. Sau khi API khởi tạo dữ liệu, có thể đối chiếu các bảng tài khoản, ghi chú, liên kết và yêu cầu AI review. Giao diện yêu cầu thông tin đăng nhập cơ sở dữ liệu và chỉ truy cập được trên máy chạy Compose.

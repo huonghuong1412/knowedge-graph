@@ -3,7 +3,7 @@ import type { NoteContent } from './note'
 interface Candidate {
   id: string
   title: string
-  category: string | null
+  sibling: boolean
 }
 
 const stopWords = new Set([
@@ -12,28 +12,32 @@ const stopWords = new Set([
   'noi', 'qua', 'sau', 'tai', 'the', 'theo', 'thi', 'toi', 'tren', 'trong', 'tu', 'va', 've', 'voi'
 ])
 
-function words(value: string) {
-  return value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '')
-    .replaceAll('đ', 'd').match(/[\p{L}\p{N}]{2,}/gu)?.filter(word => !stopWords.has(word)) ?? []
+export function normalize(value: string) {
+  return value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
 }
 
-// Candidates arrive newest first. Keep the newest candidate when scores tie.
-export function chooseTarget(note: NoteContent, category: string | null, candidates: Candidate[]) {
+function words(value: string) {
+  return normalize(value).match(/[\p{L}\p{N}]{2,}/gu)?.filter(word => !stopWords.has(word)) ?? []
+}
+
+export function chooseTargets(note: NoteContent, candidates: Candidate[]) {
   const title = new Set(words(note.title))
-  const body = new Set(words(note.body.slice(0, 4000)))
-  const group = category?.toLocaleLowerCase('vi')
-  let best: Candidate | undefined
-  let bestScore = -1
-  for (const candidate of candidates) {
-    let score = group && candidate.category?.toLocaleLowerCase('vi') === group ? 2 : 0
-    for (const word of new Set(words(candidate.title))) {
+  const bodyText = note.body.slice(0, 4000)
+  const body = new Set(words(bodyText))
+  const bodyPhrase = ' ' + normalize(bodyText).replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '
+  const ranked = candidates.map(candidate => {
+    const phrase = normalize(candidate.title).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    const keywords = new Set(words(candidate.title))
+    const explicit = phrase.length >= 3 && keywords.size > 0 && bodyPhrase.includes(' ' + phrase + ' ')
+    let score = explicit ? (keywords.size > 1 ? 8 : 4) : 0
+    for (const word of keywords) {
       if (title.has(word)) score += 4
       else if (body.has(word)) score += 1
     }
-    if (score > bestScore) {
-      best = candidate
-      bestScore = score
-    }
-  }
-  return best
+    return { ...candidate, score }
+  }).sort((a, b) => b.score - a.score)
+  return [
+    ...ranked.filter(candidate => candidate.sibling && candidate.score >= 4).slice(0, 2),
+    ...ranked.filter(candidate => !candidate.sibling && candidate.score >= 8).slice(0, 1)
+  ]
 }

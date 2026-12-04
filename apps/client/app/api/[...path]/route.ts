@@ -2,9 +2,9 @@ import { backend, backendSession, publicOrigin } from '../../../lib/api-server'
 
 type Context = { params: Promise<{ path: string[] }> }
 const routes: Record<string, RegExp> = {
-  GET: /^(?:me|graph|openapi\.json|reviews\/[0-9a-f-]+)$/,
-  POST: /^(?:logout|notes|links|reviews)$/,
-  PUT: /^notes\/[0-9a-f-]+$/,
+  GET: /^(?:me|graph(?:\/(?:overview|branch|search|note\/[0-9a-f-]+))?|usage|openapi\.json|reviews\/(?:provider|[0-9a-f-]+))$/,
+  POST: /^(?:logout|notes|links|reviews|graph\/suggest-parent)$/,
+  PUT: /^notes\/[0-9a-f-]+(?:\/parent)?$/,
   DELETE: /^(?:notes|links)\/[0-9a-f-]+$/
 }
 
@@ -45,7 +45,8 @@ async function forward(req: Request, context: Context) {
     }
   }
   try {
-    const response = await backend('/api/' + path.map(encodeURIComponent).join('/'), req, {
+    const query = ['usage', 'graph/branch', 'graph/search'].includes(route) ? new URL(req.url).search : ''
+    const response = await backend('/api/' + path.map(encodeURIComponent).join('/') + query, req, {
       method: req.method, body,
       headers: withBody ? { 'content-type': 'application/json' } : undefined
     }, cookie)

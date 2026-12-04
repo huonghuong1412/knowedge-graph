@@ -12,6 +12,15 @@ services:
       timeout: 3s
       retries: 15
 
+  adminer:
+    image: adminer:6.3.1
+    profiles: [tools]
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    ports: ["127.0.0.1:8082:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
   redis:
     image: redis:7.4-alpine
     healthcheck:

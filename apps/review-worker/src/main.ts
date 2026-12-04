@@ -2,6 +2,7 @@ import 'reflect-metadata'
 import { Injectable, Module, OnApplicationShutdown } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { createServer } from 'node:http'
+import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { Kafka, type EachMessagePayload } from 'kafkajs'
 import { collectDefaultMetrics, Counter, register } from 'prom-client'
@@ -71,15 +72,24 @@ class ReviewConsumer implements OnApplicationShutdown {
         }
         let outcome: ReviewOutcome = { status: 'failed' }
         for (let attempt = 0; attempt < 3; attempt++) {
+          const attemptId = randomUUID()
+          let review
           try {
-            outcome = { status: 'completed', feedback: await this.reviewer.review(claim.lease) }
-            break
+            review = await this.reviewer.review(claim.lease)
           } catch (error) {
-            if (!(error instanceof ReviewError) || !error.retryable || attempt === 2) break
+            if (!(error instanceof ReviewError)) throw error
+            if (error.usage) {
+              await this.internal(id, 'usage/' + attemptId, 'PUT', { ...error.usage, token: claim.lease.token })
+            }
+            if (!error.retryable || attempt === 2) break
             retries.inc()
             await delay(1000 * (attempt + 1))
             await heartbeat()
+            continue
           }
+          await this.internal(id, 'usage/' + attemptId, 'PUT', { ...review.usage, token: claim.lease.token })
+          outcome = { status: 'completed', feedback: review.feedback }
+          break
         }
         const result = await this.internal<{ accepted: boolean }>(
           id, 'result', 'PUT', { ...outcome, token: claim.lease.token }

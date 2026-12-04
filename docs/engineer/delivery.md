@@ -6,11 +6,25 @@
 
 Job deploy chỉ chạy khi biến repo `SYNAPSE_DEPLOY_ENABLED=true`. Đặt `SYNAPSE_ORIGIN` thành URL HTTPS, cùng secret `SYNAPSE_KUBECONFIG_B64` ở GitHub environment production. Tài khoản triển khai chỉ cần quyền đọc/cập nhật Deployment trong namespace `synapse` và đọc rollout. Nếu API K3s chỉ ở mạng riêng, chạy riêng job deploy trên runner có đường kết nối tới mạng đó. Không chạy workflow pull request từ bên ngoài trên runner production.
 
+## Adminer cho môi trường local
+
+Service `adminer` nằm trong profile `tools`. Chạy `docker compose up -d adminer` tại thư mục gốc để bật riêng Adminer và PostgreSQL nếu cần. Sau khi PostgreSQL sẵn sàng, mở `http://localhost:8082` và đăng nhập.
+
+| Trường | Giá trị |
+|---|---|
+| System | PostgreSQL |
+| Server | `postgres` |
+| Username | `POSTGRES_USER`, mặc định `synapse` |
+| Password | `POSTGRES_PASSWORD` |
+| Database | `POSTGRES_DB`, mặc định `synapse` |
+
+Compose ánh xạ cổng container 8080 vào `127.0.0.1:8082`. PostgreSQL vẫn dùng mạng nội bộ Compose. Các bảng của Synapse xuất hiện sau khi NestJS chạy migration. Dùng `docker compose stop adminer` để tắt giao diện.
+
 ## Bootstrap K3s
 
 1. Tạo namespace với `kubectl apply -f infra/k8s/namespace.yaml`. Cụm cần Traefik, provisioning volume mặc định và chứng chỉ TLS cho tên miền.
-2. Tạo Secret `synapse-secrets` với `POSTGRES_PASSWORD`, `SESSION_SECRET`, `AUTH_SECRET`, `IDENTITY_BRIDGE_SECRET`, `WORKER_SECRET`, `OPENAI_API_KEY` và hai khóa Google nếu bật. Tạo `synapse-tls` từ chứng chỉ và khóa tương ứng. Nếu image GHCR riêng tư, cấu hình pull secret cho các Deployment app.
-3. Cập nhật origin, model và tên/tag image trong `infra/k8s/kustomization.yaml`. Cập nhật tên miền trong Ingress. Áp dụng `kubectl apply -k infra/k8s` bằng thông tin vận hành. Pipeline cập nhật image sau khi bootstrap. Khi áp dụng Kustomize lại, dùng các image tag hoặc digest phù hợp để tránh ghi đè phiên bản CD đang chạy.
+2. Tạo Secret `synapse-secrets` với `POSTGRES_PASSWORD`, `SESSION_SECRET`, `AUTH_SECRET`, `IDENTITY_BRIDGE_SECRET`, `WORKER_SECRET`, `REVIEW_API_KEY` và hai khóa Google nếu bật. Tạo `synapse-tls` từ chứng chỉ và khóa tương ứng. Nếu image GHCR riêng tư, cấu hình pull secret cho các Deployment app.
+3. Cập nhật origin, `REVIEW_PROVIDER`, `REVIEW_MODEL` và tên/tag image trong `infra/k8s/kustomization.yaml`. Cập nhật tên miền trong Ingress. Áp dụng `kubectl apply -k infra/k8s` bằng thông tin vận hành. Pipeline cập nhật image sau khi bootstrap. Khi áp dụng Kustomize lại, dùng các image tag hoặc digest phù hợp để tránh ghi đè phiên bản CD đang chạy.
 4. Kiểm tra rollout và `GET /api/openapi.json` qua HTTPS. Sau khi kiểm tra cấu hình, bật deploy trong repo. Image trong workflow mặc định dùng kiến trúc của runner Linux GitHub. Nếu VPS dùng kiến trúc khác, chọn runner hoặc cấu hình build phù hợp trước khi bật deploy.
 
 ## Giám sát và phục hồi

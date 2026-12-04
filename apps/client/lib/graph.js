@@ -30,23 +30,76 @@ const styles = [
   { selector: '.out-of-focus', style: { 'display': 'none' } }
 ]
 
+function graphStyles() {
+  if (document.documentElement.dataset.theme !== 'light') return styles
+  return [
+    ...styles,
+    { selector: 'node', style: {
+      'color': '#142c43', 'text-outline-color': '#eaf5fc'
+    } },
+    { selector: 'edge', style: {
+      'line-color': '#65819e', 'target-arrow-color': '#65819e',
+      'color': '#233e57', 'text-background-color': '#edf5fb'
+    } },
+    { selector: 'node:selected', style: { 'border-color': '#24536c' } },
+    { selector: 'edge.connected', style: {
+      'line-color': '#087568', 'target-arrow-color': '#087568'
+    } }
+  ]
+}
+
 export function createGraph(container, selectNote) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const graph = cytoscape({
-    container, style: styles, minZoom: 0.15, maxZoom: 3,
+    container, style: graphStyles(), minZoom: 0.05, maxZoom: 3,
     selectionType: 'single', boxSelectionEnabled: false
   })
   graph.on('tap', 'node', event => selectNote(event.target.id()))
   graph.on('tap', event => { if (event.target === graph) selectNote(null) })
-  new ResizeObserver(() => graph.resize()).observe(container)
+  new ResizeObserver(() => fit()).observe(container)
+  new MutationObserver(() => graph.style().fromJson(graphStyles()).update())
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
   function fit() {
+    if (!container.clientWidth || !container.clientHeight) return
+    graph.resize()
     const elements = graph.elements(':visible')
     if (!elements.length) return
-    graph.fit(elements, Math.min(110, container.clientWidth * 0.12))
+    graph.stop(true).fit(elements, Math.min(110, container.clientWidth * 0.12))
     if (graph.zoom() > 1.35) {
       graph.zoom(1.35)
       graph.center(elements)
+    }
+  }
+
+  function arrange(notes, links) {
+    if (notes.every(note => note.position)) {
+      graph.layout({ name: 'preset', fit: false }).run()
+      return
+    }
+
+    graph.resize()
+    const aspect = container.clientWidth / Math.max(1, container.clientHeight)
+    const cols = Math.min(notes.length, Math.max(1, Math.ceil(Math.sqrt(notes.length * aspect))))
+    const rows = Math.ceil(notes.length / cols)
+    const grid = {
+      name: 'grid', fit: false, animate: false, cols, rows, nodeDimensionsIncludeLabels: true,
+      boundingBox: { x1: 0, y1: 0, w: cols * 205, h: rows * 125 },
+      avoidOverlapPadding: 28
+    }
+    // Seed distinct positions before CoSE. A fixed grid box also works when the canvas was just hidden.
+    graph.layout(grid).run()
+    if (!links.length || notes.length > 150) return
+
+    graph.layout({
+      name: 'cose', fit: false, animate: false, randomize: false, nodeDimensionsIncludeLabels: true,
+      nodeRepulsion: () => 11000, idealEdgeLength: () => 145, componentSpacing: 125
+    }).run()
+    const bounds = graph.nodes().map(node => node.boundingBox({ includeOverlays: false }))
+    if (bounds.some((box, index) => bounds.slice(0, index).some(other =>
+      box.x1 < other.x2 && box.x2 > other.x1 && box.y1 < other.y2 && box.y2 > other.y1
+    ))) {
+      graph.layout(grid).run()
     }
   }
 
@@ -79,12 +132,7 @@ export function createGraph(container, selectNote) {
         graph.add([...nodes, ...edges])
       })
       if (notes.length) {
-        const layout = notes.every(note => note.position) ? { name: 'preset' } : {
-          name: links.length && notes.length <= 150 ? 'cose' : 'grid',
-          animate: false, randomize: false, nodeRepulsion: () => 11000,
-          idealEdgeLength: () => 145, componentSpacing: 125, avoidOverlapPadding: 28
-        }
-        graph.layout({ ...layout, fit: false }).run()
+        arrange(notes, links)
         fit()
       }
     },
@@ -98,6 +146,7 @@ export function createGraph(container, selectNote) {
         if (focal.length) graph.elements().difference(focal.closedNeighborhood()).addClass('out-of-focus')
       })
       if (center && selected.length) {
+        graph.resize()
         if (motion.matches) graph.center(selected)
         else graph.stop(true).animate({ center: { eles: selected } }, { duration: 380, easing: 'ease-out-cubic' })
       }

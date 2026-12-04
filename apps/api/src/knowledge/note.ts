@@ -35,6 +35,10 @@ export function fingerprint(note: NoteContent) {
   return createHash('sha256').update(JSON.stringify([note.title, note.body, note.sourceUrl])).digest('hex')
 }
 
+export function sourceFingerprint(sourceUrl: string) {
+  return createHash('sha256').update(sourceUrl).digest('hex')
+}
+
 export function noteRevision(value: unknown) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1 || value > 2147483647) {
     throw new BadRequestException('Phiên bản ghi chú không hợp lệ.')

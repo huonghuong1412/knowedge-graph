@@ -11,15 +11,17 @@ import helmet from 'helmet'
 import { collectDefaultMetrics, Histogram, register } from 'prom-client'
 import { cookieName, cookieOptions, IdentityController, IdentityService, origin, secure } from './identity'
 import { KnowledgeController, KnowledgeService } from './knowledge/knowledge'
+import { TopicController, TopicService } from './knowledge/topics'
 import { config, Database, RateLimits, sharedSecret } from './platform'
 import { ReviewOutbox } from './review/outbox'
 import { InternalReviewController, ReviewController, ReviewService } from './review/reviews'
 import { seed } from './seed'
 import { GoogleController, GoogleIdentity } from './google'
+import { UsageController, UsageService } from './usage/usage'
 
 @Module({
-  controllers: [IdentityController, GoogleController, KnowledgeController, ReviewController, InternalReviewController],
-  providers: [Database, RateLimits, IdentityService, GoogleIdentity, KnowledgeService, ReviewService, ReviewOutbox]
+  controllers: [IdentityController, GoogleController, KnowledgeController, TopicController, ReviewController, InternalReviewController, UsageController],
+  providers: [Database, RateLimits, IdentityService, GoogleIdentity, KnowledgeService, TopicService, ReviewService, ReviewOutbox, UsageService]
 })
 class AppModule {}
 

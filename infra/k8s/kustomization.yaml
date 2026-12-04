@@ -11,7 +11,8 @@ configMapGenerator:
   - name: synapse-config
     literals:
       - APP_ORIGIN=https://knowledge.example.com
-      - OPENAI_MODEL=replace-with-configured-model
+      - REVIEW_PROVIDER=openai
+      - REVIEW_MODEL=
 images:
   - name: synapse-client
     newName: ghcr.io/example/synapse-client

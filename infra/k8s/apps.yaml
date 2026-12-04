@@ -116,6 +116,9 @@ spec:
               value: "redis://synapse-redis:6379"
             - name: KAFKA_BROKERS
               value: "synapse-kafka:9092"
+            - name: REVIEW_PROVIDER
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_PROVIDER, optional: true }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             timeoutSeconds: 6
@@ -169,12 +172,21 @@ spec:
                 secretKeyRef: { name: synapse-secrets, key: WORKER_SECRET }
             - name: KAFKA_BROKERS
               value: "synapse-kafka:9092"
+            - name: REVIEW_PROVIDER
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_PROVIDER, optional: true }
+            - name: REVIEW_API_KEY
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: REVIEW_API_KEY, optional: true }
+            - name: REVIEW_MODEL
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_MODEL, optional: true }
             - name: OPENAI_API_KEY
               valueFrom:
-                secretKeyRef: { name: synapse-secrets, key: OPENAI_API_KEY }
+                secretKeyRef: { name: synapse-secrets, key: OPENAI_API_KEY, optional: true }
             - name: OPENAI_MODEL
               valueFrom:
-                configMapKeyRef: { name: synapse-config, key: OPENAI_MODEL }
+                configMapKeyRef: { name: synapse-config, key: OPENAI_MODEL, optional: true }
           readinessProbe:
             httpGet: { path: /metrics, port: metrics }
             timeoutSeconds: 6
