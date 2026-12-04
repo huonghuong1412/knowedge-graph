@@ -29,6 +29,8 @@ Các prefix được chấp nhận gồm `feat`, `fix`, `hotfix`, `docs`, `refac
 
 Chỉ workflow phát hành được cấp quyền `packages: write`. Artifact thuộc lượt chạy hiện tại. Khi chạy lại toàn bộ, build xuất artifact theo số lần chạy để tránh xung đột tên. Khi chạy lại job thất bại sau khi artifact đã hết hạn, chọn **Re-run all jobs** để tạo lại artifact.
 
+Các action checkout, setup-node, upload và download artifact được ghim theo commit SHA của bản dùng Node.js 24. Nếu chuyển sang runner tự quản, dùng GitHub Actions Runner từ phiên bản `2.327.1`.
+
 Job deploy chỉ chạy khi biến repo `SYNAPSE_DEPLOY_ENABLED=true`. Đặt `SYNAPSE_ORIGIN` thành URL HTTPS, cùng secret `SYNAPSE_KUBECONFIG_B64` ở GitHub environment production. Tài khoản triển khai chỉ cần quyền đọc/cập nhật Deployment trong namespace `synapse` và đọc rollout. Nếu API K3s chỉ ở mạng riêng, chạy riêng job deploy trên runner có đường kết nối tới mạng đó. Không chạy workflow pull request từ bên ngoài trên runner production.
 
 ## Cấu hình SonarQube
