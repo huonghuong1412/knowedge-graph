@@ -14,19 +14,23 @@ jobs:
       SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
     steps:
       - name: Check SonarQube configuration
+        id: config
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         shell: bash
         run: |
           if [[ -z "$SONAR_HOST_URL" || -z "$SONAR_TOKEN" ]]; then
-            echo '::error::Set Actions variable SONAR_HOST_URL and secret SONAR_TOKEN.'
-            exit 1
+            echo '::notice::SonarQube scan skipped. Configure both SONAR_HOST_URL and SONAR_TOKEN to enable it.'
+          else
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        if: steps.config.outputs.enabled == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Analyze code and wait for the quality gate
+        if: steps.config.outputs.enabled == 'true'
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

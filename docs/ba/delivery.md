@@ -7,8 +7,8 @@ Mỗi thay đổi phải qua kiểm tra tự động trước khi được đưa
 ## Luồng phát hành
 
 1. Khi mở, mở lại hoặc cập nhật commit của pull request, GitHub kiểm tra tên nhánh nguồn và quét các thư viện npm của client, API và worker. Hai kết quả hiển thị riêng trong tab **Checks**.
-2. Sau khi merge vào `main`, GitHub mới dựng image, chạy kiểm thử tích hợp và gửi mã nguồn đến SonarQube. Kiểm thử tự động kiểm tra luồng đăng nhập, phân quyền kho và AI review mô phỏng.
-3. GitHub chỉ phát hành ba phiên bản đã qua kiểm thử khi kiểm thử tích hợp và ngưỡng chất lượng SonarQube đều đạt.
+2. Sau khi merge vào `main`, GitHub dựng image và chạy kiểm thử tích hợp. Nếu SonarQube đã được cấu hình đầy đủ, GitHub cũng gửi mã nguồn để phân tích. Kiểm thử tự động kiểm tra luồng đăng nhập, phân quyền kho và AI review mô phỏng.
+3. GitHub phát hành ba phiên bản khi kiểm thử tích hợp đạt. Nếu SonarQube được bật, ngưỡng chất lượng cũng phải đạt.
 4. Khi môi trường online đã cấu hình và bật triển khai, hệ thống đưa các phiên bản đó lên K3s rồi kiểm tra địa chỉ HTTPS.
 5. Người vận hành xem từng bước trong GitHub Actions, lưu lượng và lỗi trong Grafana. Việc mở ứng dụng qua URL công khai vẫn yêu cầu đăng nhập để xem kho cá nhân.
 
@@ -21,7 +21,8 @@ Mỗi thay đổi phải qua kiểm tra tự động trước khi được đưa
 | Dependency có lỗ hổng High hoặc Critical | Check bảo mật thất bại và hiển thị ứng dụng bị ảnh hưởng. Khi ruleset yêu cầu check này, pull request chưa thể merge. |
 | Pull request đang được review | Hai check trước merge chạy. Build, kiểm thử tích hợp, SonarQube, phát hành và triển khai chờ thay đổi vào `main`. |
 | Kiểm thử tích hợp thất bại trên `main` | Không phát hành image cho bản thay đổi đó. |
-| SonarQube chưa được cấu hình hoặc ngưỡng chất lượng không đạt | GitHub Actions hiển thị bước chất lượng thất bại trên nhánh chính. Phiên bản đó dừng trước bước phát hành. |
+| SonarQube thiếu URL máy chủ hoặc token | GitHub Actions ghi lý do bỏ qua bước quét. Nếu kiểm thử tích hợp đạt, phiên bản tiếp tục tới bước phát hành. |
+| SonarQube đã cấu hình nhưng quét lỗi hoặc ngưỡng chất lượng không đạt | Phiên bản dừng trước bước phát hành. |
 | Kiểm thử và ngưỡng chất lượng đều đạt | GitHub phát hành đúng các image đã dùng trong kiểm thử. |
 | Đã phát hành nhưng chưa bật triển khai tự động | Image có trên GHCR. Phiên bản đang chạy trên K3s tiếp tục phục vụ người dùng. |
 | Bản triển khai đi vào hoạt động | Website mở qua HTTPS và người dùng vẫn xem được ghi chú của mình. |
