@@ -10,115 +10,37 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
-      - name: Start integration stack
-        env:
-          POSTGRES_PASSWORD: local-ci-database-password
-          SESSION_SECRET: local-ci-session-secret-at-least-32
-          AUTH_SECRET: local-ci-authjs-secret-at-least-32
-          WORKER_SECRET: local-ci-review-worker-secret-at-least-32
-          IDENTITY_BRIDGE_SECRET: local-ci-identity-bridge-secret-at-least-32
-          REVIEW_PROVIDER: stub
-          SEED_DEMO: "true"
-          SEED_EMAIL: seeded@example.test
-          SEED_PASSWORD: a seed password used only in CI
-        run: docker compose up --build --wait --wait-timeout 180
-      - name: Exercise API, Auth.js and async review
-        env:
-          TEST_ORIGIN: http://localhost:8080
-          TEST_API_URL: http://localhost:8081
-          TEST_SEED_EMAIL: seeded@example.test
-          TEST_SEED_PASSWORD: a seed password used only in CI
-        run: npm test
-      - name: Export the tested images
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: docker save synapse-local-client synapse-local-api synapse-local-review-worker | gzip > "$RUNNER_TEMP/synapse-images.tar.gz"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        with:
-          name: synapse-tested-images
-          path: ${{ runner.temp }}/synapse-images.tar.gz
-          compression-level: 0
-          retention-days: 1
-      - name: Remove integration stack
-        if: always()
-        env:
-          POSTGRES_PASSWORD: local-ci-database-password
-          SESSION_SECRET: local-ci-session-secret-at-least-32
-          AUTH_SECRET: local-ci-authjs-secret-at-least-32
-          WORKER_SECRET: local-ci-review-worker-secret-at-least-32
-          IDENTITY_BRIDGE_SECRET: local-ci-identity-bridge-secret-at-least-32
-        run: docker compose down --volumes
+  build:
+    uses: ./.github/workflows/build.yml
+
+  integration:
+    needs: build
+    uses: ./.github/workflows/integration.yml
+    with:
+      image-artifact: ${{ needs.build.outputs.image-artifact }}
+
+  quality:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/sonarqube.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: check
-    runs-on: ubuntu-latest
+    needs: [build, integration, quality]
     permissions:
-      contents: read
       packages: write
-    outputs:
-      client: ${{ steps.publish.outputs.client }}
-      api: ${{ steps.publish.outputs.api }}
-      worker: ${{ steps.publish.outputs.worker }}
-    steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: synapse-tested-images
-          path: ${{ runner.temp }}
-      - name: Publish the three images
-        id: publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker load --input "$RUNNER_TEMP/synapse-images.tar.gz"
-          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for app in client api review-worker; do
-            image="$repo-$app"
-            docker tag "synapse-local-$app" "$image:$GITHUB_SHA"
-            docker push "$image:$GITHUB_SHA"
-            digest="$(docker buildx imagetools inspect "$image:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -er .digest)"
-            output="$app"
-            if [[ "$app" == review-worker ]]; then output=worker; fi
-            printf '%s=%s@%s\n' "$output" "$image" "$digest" >> "$GITHUB_OUTPUT"
-          done
+    uses: ./.github/workflows/publish.yml
+    with:
+      image-artifact: ${{ needs.build.outputs.image-artifact }}
 
   deploy:
     if: vars.SYNAPSE_DEPLOY_ENABLED == 'true'
     needs: publish
-    runs-on: ubuntu-latest
-    environment: production
-    concurrency: synapse-production
-    steps:
-      - name: Deploy verified images to K3s
-        shell: bash
-        env:
-          KUBE_CONFIG: ${{ secrets.SYNAPSE_KUBECONFIG_B64 }}
-          ORIGIN: ${{ vars.SYNAPSE_ORIGIN }}
-          CLIENT: ${{ needs.publish.outputs.client }}
-          API: ${{ needs.publish.outputs.api }}
-          WORKER: ${{ needs.publish.outputs.worker }}
-        run: |
-          set -euo pipefail
-          : "${KUBE_CONFIG:?Missing deployment kubeconfig}"
-          : "${ORIGIN:?Missing public origin}"
-          export KUBECONFIG="$RUNNER_TEMP/synapse-kubeconfig"
-          umask 077
-          trap 'rm -f "$KUBECONFIG"' EXIT
-          printf '%s' "$KUBE_CONFIG" | base64 --decode > "$KUBECONFIG"
-          kubectl -n synapse set image deployment/synapse-api api="$API"
-          kubectl -n synapse rollout status deployment/synapse-api --timeout=180s
-          kubectl -n synapse set image deployment/synapse-review-worker review-worker="$WORKER"
-          kubectl -n synapse rollout status deployment/synapse-review-worker --timeout=180s
-          kubectl -n synapse set image deployment/synapse-client client="$CLIENT"
-          kubectl -n synapse rollout status deployment/synapse-client --timeout=180s
-          curl --fail --silent --show-error --retry 4 --max-time 20 "$ORIGIN/api/openapi.json" > /dev/null
+    uses: ./.github/workflows/deploy.yml
+    with:
+      client: ${{ needs.publish.outputs.client }}
+      api: ${{ needs.publish.outputs.api }}
+      worker: ${{ needs.publish.outputs.worker }}
+    secrets:
+      SYNAPSE_KUBECONFIG_B64: ${{ secrets.SYNAPSE_KUBECONFIG_B64 }}

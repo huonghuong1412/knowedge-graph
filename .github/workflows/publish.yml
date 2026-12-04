@@ -1,0 +1,51 @@
+name: Publish images to GHCR
+
+on:
+  workflow_call:
+    inputs:
+      image-artifact:
+        required: true
+        type: string
+    outputs:
+      client:
+        description: Published client image reference by digest
+        value: ${{ jobs.publish.outputs.client }}
+      api:
+        description: Published API image reference by digest
+        value: ${{ jobs.publish.outputs.api }}
+      worker:
+        description: Published review worker image reference by digest
+        value: ${{ jobs.publish.outputs.worker }}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      client: ${{ steps.publish.outputs.client }}
+      api: ${{ steps.publish.outputs.api }}
+      worker: ${{ steps.publish.outputs.worker }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ inputs.image-artifact }}
+          path: ${{ runner.temp }}
+      - name: Publish the verified images
+        id: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker load --input "$RUNNER_TEMP/synapse-images.tar.gz"
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for app in client api review-worker; do
+            image="$repo-$app"
+            docker tag "synapse-local-$app" "$image:$GITHUB_SHA"
+            docker push "$image:$GITHUB_SHA"
+            digest="$(docker buildx imagetools inspect "$image:$GITHUB_SHA" --format '{{json .Manifest}}' | jq -er .digest)"
+            output="$app"
+            if [[ "$app" == review-worker ]]; then output=worker; fi
+            printf '%s=%s@%s\n' "$output" "$image" "$digest" >> "$GITHUB_OUTPUT"
+          done

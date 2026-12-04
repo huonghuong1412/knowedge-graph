@@ -78,8 +78,10 @@ docker compose logs --tail=100 client api review-worker kafka
 | Topic và đồ thị con | [Topic và đồ thị con](docs/engineer/topic-graphs.md) | [Topic và đồ thị con](docs/ba/topic-graphs.md) |
 | Báo cáo sử dụng LLM | [Usage theo nút](docs/engineer/llm-usage.md) | [Usage theo nút](docs/ba/llm-usage.md) |
 | Giao diện sáng và tối | [Chế độ giao diện](docs/engineer/appearance.md) | [Chế độ giao diện](docs/ba/appearance.md) |
-| Docker, K3s, Grafana và GitHub Actions | [Triển khai](docs/engineer/delivery.md) | [Triển khai](docs/ba/delivery.md) |
+| Docker, K3s, Grafana, GitHub Actions và SonarQube | [Triển khai](docs/engineer/delivery.md) | [Triển khai](docs/ba/delivery.md) |
 
 ## Kiểm tra tích hợp
 
-GitHub Actions chạy luồng với AI mô phỏng. Để chạy lại trên môi trường thử nghiệm, khởi động Compose, đặt `TEST_ORIGIN=http://localhost:8080` và `TEST_API_URL=http://localhost:8081`, rồi chạy `npm test` bằng Node.js 24. Bài kiểm tra Auth.js dùng thêm `TEST_SEED_EMAIL` và `TEST_SEED_PASSWORD`. Kịch bản tạo tài khoản và ghi dữ liệu vào PostgreSQL thử nghiệm.
+GitHub Actions tách build, kiểm thử tích hợp, SonarQube, phát hành GHCR và triển khai K3s thành các workflow riêng. Phát hành trên `main` yêu cầu kiểm thử tích hợp và SonarQube Quality Gate đều đạt. Xem [cách cấu hình SonarQube và chạy bằng Compose](docs/engineer/delivery.md#cấu-hình-sonarqube).
+
+Kiểm thử tích hợp sử dụng AI mô phỏng. Để chạy lại trên môi trường thử nghiệm, khởi động Compose, đặt `TEST_ORIGIN=http://localhost:8080` và `TEST_API_URL=http://localhost:8081`, rồi chạy `npm test` bằng Node.js 24. Bài kiểm tra Auth.js dùng thêm `TEST_SEED_EMAIL` và `TEST_SEED_PASSWORD`. Kịch bản tạo tài khoản và ghi dữ liệu vào PostgreSQL thử nghiệm.
