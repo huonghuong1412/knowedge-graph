@@ -23,8 +23,8 @@ Các prefix được chấp nhận gồm `feat`, `fix`, `hotfix`, `docs`, `refac
 |---|---|---|
 | `build.yml` | Mỗi lượt chạy | Build client, API và review worker. Đóng gói ba image thành artifact giữ 7 ngày. |
 | `integration.yml` | Sau khi build đạt | Nạp artifact, tải image PostgreSQL, Kafka và Redis, rồi khởi động Compose với `--no-build --pull never`. Chạy kiểm thử với dữ liệu seed và AI stub, xuất log khi lỗi và dọn môi trường sau khi chạy. |
-| `sonarqube.yml` | Trên `main`, song song với build | Quét mã nguồn và chờ kết quả Quality Gate từ SonarQube. |
-| `publish.yml` | Trên `main`, sau khi tích hợp và Quality Gate đều đạt | Nạp cùng artifact đã kiểm thử và đẩy ba image lên GHCR với tag là commit SHA. Xuất ba tham chiếu image theo digest. |
+| `sonarqube.yml` | Trên `main`, song song với build | Quét mã nguồn và chờ Quality Gate khi đã cấu hình đủ host và token. Nếu thiếu một trong hai, ghi thông báo và bỏ qua bước quét. |
+| `publish.yml` | Trên `main`, sau khi tích hợp đạt và SonarQube đạt hoặc được bỏ qua do thiếu cấu hình | Nạp cùng artifact đã kiểm thử và đẩy ba image lên GHCR với tag là commit SHA. Xuất ba tham chiếu image theo digest. |
 | `deploy.yml` | Sau khi phát hành đạt và đã bật triển khai | Cập nhật K3s theo các digest từ GHCR, chờ từng rollout và kiểm tra endpoint công khai. |
 
 Chỉ workflow phát hành được cấp quyền `packages: write`. Artifact thuộc lượt chạy hiện tại. Khi chạy lại toàn bộ, build xuất artifact theo số lần chạy để tránh xung đột tên. Khi chạy lại job thất bại sau khi artifact đã hết hạn, chọn **Re-run all jobs** để tạo lại artifact.
@@ -36,7 +36,7 @@ Job deploy chỉ chạy khi biến repo `SYNAPSE_DEPLOY_ENABLED=true`. Đặt `S
 1. Tạo project có key `synapse` trên SonarQube. Đặt nhánh chính trên SonarQube trùng với GitHub là `main`.
 2. Chọn Quality Profile cho JavaScript và TypeScript. Có thể bắt đầu với **Sonar way**, rồi tạo profile riêng và bật các rule về cách đặt tên hoặc quy ước viết code mà dự án cần. Profile xác định các rule được phân tích. Quality Gate xác định điều kiện để pipeline được tiếp tục.
 3. Tạo project analysis token cho project `synapse`. Trong GitHub, vào **Settings → Secrets and variables → Actions**, tạo secret `SONAR_TOKEN` và variable `SONAR_HOST_URL`. URL phải truy cập được từ runner. Với runner GitHub-hosted, dùng URL HTTPS của server có kết nối từ runner.
-4. Sau khi merge vào `main`, mở **Synapse CI/CD** và xem job SonarQube để lấy kết quả và đường dẫn báo cáo. Khi thiếu cấu hình, server không phản hồi hoặc Quality Gate không đạt, bước phát hành và triển khai sẽ không chạy.
+4. Sau khi merge vào `main`, mở **Synapse CI/CD** và xem job SonarQube để lấy kết quả và đường dẫn báo cáo. Nếu thiếu `SONAR_HOST_URL` hoặc `SONAR_TOKEN`, job ghi thông báo và bỏ qua bước quét. Khi cả hai đã được cấu hình, lỗi quét hoặc Quality Gate không đạt sẽ chặn phát hành và triển khai.
 
 `sonar-project.properties` khai báo phạm vi quét gồm client Next.js, API, review worker và TypeScript contracts. Thư mục `tests` được khai báo riêng. Pipeline hiện chưa xuất báo cáo LCOV. Cần bổ sung báo cáo coverage trước khi áp dụng điều kiện Quality Gate yêu cầu số liệu coverage. Phân tích trong pull request yêu cầu SonarQube Developer Edition trở lên và cấu hình workflow tương ứng. Pipeline hiện tại dùng phân tích nhánh chính để hỗ trợ Community Build.
 
