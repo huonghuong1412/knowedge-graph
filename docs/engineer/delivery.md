@@ -2,7 +2,22 @@
 
 ## GitHub Actions
 
-`.github/workflows/ci-cd.yml` điều phối các workflow tái sử dụng trong cùng một lượt chạy. Lượt chạy bắt đầu khi mở hoặc cập nhật pull request, khi push vào `main` hoặc khi chọn **Run workflow** trên GitHub Actions.
+### Trước khi merge
+
+Khi mở lại, tạo mới hoặc cập nhật commit của pull request, GitHub Actions chạy hai workflow độc lập.
+
+| Workflow | Tên check | Điều kiện đạt |
+|---|---|---|
+| `validate-pr.yml` | `Validate branch name` | Tên nhánh nguồn theo dạng `<type>/<lowercase-kebab-case>`, ví dụ `feat/knowledge-graph`, `fix/note-layout` hoặc `ci/dependency-audit`. |
+| `security-scan.yml` | `Audit npm dependencies` | Cả ba cây dependency trong lockfile của client, API và review worker đều được audit thành công và không có lỗ hổng mức High hoặc Critical. |
+
+Các prefix được chấp nhận gồm `feat`, `fix`, `hotfix`, `docs`, `refactor`, `test`, `chore`, `ci`, `build`, `perf` và `revert`. Validator lấy nhánh nguồn từ metadata của pull request. Workflow audit dùng mã đã ghép thử với nhánh đích và chạy `npm audit --package-lock-only --audit-level=high` cho cả ba lockfile. Lỗi registry hoặc lỗi audit làm check thất bại. Những phát hiện dưới mức High vẫn được ghi trong báo cáo. Phạm vi quét gồm dependency npm trực tiếp, bắc cầu và dependency phát triển có trong lockfile, còn image và gói hệ điều hành nằm ngoài phạm vi.
+
+Để bắt buộc hai check trước khi merge, cấu hình ruleset cho `main` trong **Settings → Rules → Rulesets**. Bật yêu cầu pull request và chọn hai status check sau khi GitHub đã ghi nhận lượt chạy đầu tiên. Giới hạn quyền bypass để các cập nhật vào `main` đi qua pull request. [GitHub Docs về ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+
+### Sau khi merge
+
+`.github/workflows/ci-cd.yml` chỉ nhận sự kiện push vào `main`, gồm cập nhật do merge. Nếu ruleset vẫn cho phép push trực tiếp, thao tác đó cũng kích hoạt CI/CD. Có thể chạy lại lượt đã có bằng **Re-run jobs** trên GitHub Actions.
 
 | Workflow | Điều kiện chạy | Nhiệm vụ |
 |---|---|---|
@@ -21,7 +36,7 @@ Job deploy chỉ chạy khi biến repo `SYNAPSE_DEPLOY_ENABLED=true`. Đặt `S
 1. Tạo project có key `synapse` trên SonarQube. Đặt nhánh chính trên SonarQube trùng với GitHub là `main`.
 2. Chọn Quality Profile cho JavaScript và TypeScript. Có thể bắt đầu với **Sonar way**, rồi tạo profile riêng và bật các rule về cách đặt tên hoặc quy ước viết code mà dự án cần. Profile xác định các rule được phân tích. Quality Gate xác định điều kiện để pipeline được tiếp tục.
 3. Tạo project analysis token cho project `synapse`. Trong GitHub, vào **Settings → Secrets and variables → Actions**, tạo secret `SONAR_TOKEN` và variable `SONAR_HOST_URL`. URL phải truy cập được từ runner. Với runner GitHub-hosted, dùng URL HTTPS của server có kết nối từ runner.
-4. Chạy **Synapse CI/CD** trên `main`. Mở job SonarQube để xem kết quả và đường dẫn báo cáo. Khi thiếu cấu hình, server không phản hồi hoặc Quality Gate không đạt, bước phát hành và triển khai sẽ không chạy.
+4. Sau khi merge vào `main`, mở **Synapse CI/CD** và xem job SonarQube để lấy kết quả và đường dẫn báo cáo. Khi thiếu cấu hình, server không phản hồi hoặc Quality Gate không đạt, bước phát hành và triển khai sẽ không chạy.
 
 `sonar-project.properties` khai báo phạm vi quét gồm client Next.js, API, review worker và TypeScript contracts. Thư mục `tests` được khai báo riêng. Pipeline hiện chưa xuất báo cáo LCOV. Cần bổ sung báo cáo coverage trước khi áp dụng điều kiện Quality Gate yêu cầu số liệu coverage. Phân tích trong pull request yêu cầu SonarQube Developer Edition trở lên và cấu hình workflow tương ứng. Pipeline hiện tại dùng phân tích nhánh chính để hỗ trợ Community Build.
 

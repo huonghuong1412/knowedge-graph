@@ -82,6 +82,6 @@ docker compose logs --tail=100 client api review-worker kafka
 
 ## Kiểm tra tích hợp
 
-GitHub Actions tách build, kiểm thử tích hợp, SonarQube, phát hành GHCR và triển khai K3s thành các workflow riêng. Phát hành trên `main` yêu cầu kiểm thử tích hợp và SonarQube Quality Gate đều đạt. Xem [cách cấu hình SonarQube và chạy bằng Compose](docs/engineer/delivery.md#cấu-hình-sonarqube).
+Pull request chỉ chạy hai workflow kiểm tra tên nhánh và quét lỗ hổng dependency npm. Khi `main` nhận thay đổi, GitHub Actions chạy build, kiểm thử tích hợp, SonarQube, phát hành GHCR và triển khai K3s theo cấu hình. Phát hành yêu cầu kiểm thử tích hợp và SonarQube Quality Gate đều đạt. Xem [cách cấu hình CI/CD và các check bắt buộc](docs/engineer/delivery.md#github-actions).
 
 Kiểm thử tích hợp sử dụng AI mô phỏng. Để chạy lại trên môi trường thử nghiệm, khởi động Compose, đặt `TEST_ORIGIN=http://localhost:8080` và `TEST_API_URL=http://localhost:8081`, rồi chạy `npm test` bằng Node.js 24. Bài kiểm tra Auth.js dùng thêm `TEST_SEED_EMAIL` và `TEST_SEED_PASSWORD`. Kịch bản tạo tài khoản và ghi dữ liệu vào PostgreSQL thử nghiệm.
