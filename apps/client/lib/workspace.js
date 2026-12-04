@@ -213,34 +213,30 @@ function actionButton(label, action) {
   return button
 }
 
-function renderTopicBreadcrumb() {
+function renderTopicControls() {
   const breadcrumb = $('topic-breadcrumb')
   breadcrumb.hidden = demo
   breadcrumb.replaceChildren()
-  if (demo) return
-
-  const step = (label, destination, current = false) => {
-    const button = actionButton(label, () => run(openScope(destination)))
-    if (current) {
-      button.setAttribute('aria-current', 'page')
-      button.disabled = true
+  if (!demo) {
+    const step = (label, destination, current = false) => {
+      const button = actionButton(label, () => run(openScope(destination)))
+      if (current) {
+        button.setAttribute('aria-current', 'page')
+        button.disabled = true
+      }
+      breadcrumb.append(button)
     }
-    breadcrumb.append(button)
+    if (scope) {
+      const parent = scope.trail.at(-2)
+      const previous = parent ? { parent: parent.id } : scope.parent ? { category: scope.category } : null
+      step('Quay lại', previous)
+    }
+    step('Tổng quan', null, !scope)
+    if (scope) {
+      step(scope.category ?? 'Chưa phân loại', { category: scope.category }, !scope.parent)
+      scope.trail.forEach(node => step(node.title, { parent: node.id }, node.id === scope.parent))
+    }
   }
-  if (scope) {
-    const parent = scope.trail.at(-2)
-    const previous = parent ? { parent: parent.id } : scope.parent ? { category: scope.category } : null
-    step('Quay lại', previous)
-  }
-  step('Tổng quan', null, !scope)
-  if (scope) {
-    step(scope.category ?? 'Chưa phân loại', { category: scope.category }, !scope.parent)
-    scope.trail.forEach(node => step(node.title, { parent: node.id }, node.id === scope.parent))
-  }
-}
-
-function renderTopicControls() {
-  renderTopicBreadcrumb()
   $('topic-views').hidden = demo
   $('new-note').textContent = scope?.parent ? '＋ Ghi chú con' : '＋ Ghi chú mới'
   $('read-topic').hidden = !scope?.parent
@@ -288,22 +284,23 @@ function selectNote(id, remember = true, revealDetail = true) {
   if (!id) {
     noteTrail.length = 0
     focusId = null
-    fillDetail()
-    if (previous && view === 'graph') graph.fit()
-    return
   }
   fillDetail()
-  if (view === 'graph') graph.mark(id, focusId, true)
-  $('detail').scrollTop = 0
-  if (revealDetail) {
-    $('note-title').focus({ preventScroll: true })
-    if (window.matchMedia('(max-width: 840px)').matches) reveal($('detail'))
+  if (id) {
+    if (view === 'graph') graph.mark(id, focusId, true)
+    $('detail').scrollTop = 0
+    if (revealDetail) {
+      $('note-title').focus({ preventScroll: true })
+      if (window.matchMedia('(max-width: 840px)').matches) reveal($('detail'))
+    }
+    if (!demo) run(api('/graph/note/' + id).then(record => {
+      if (version !== selectionVersion || selectedId !== id) return
+      detailRecord = record
+      fillDetail()
+    }))
+  } else if (previous && view === 'graph') {
+    graph.fit()
   }
-  if (!demo) run(api('/graph/note/' + id).then(record => {
-    if (version !== selectionVersion || selectedId !== id) return
-    detailRecord = record
-    fillDetail()
-  }))
 }
 
 function reveal(element) {
@@ -342,10 +339,7 @@ function fillDetail() {
   $('edit').disabled = note.body === undefined
   $('focus').hidden = view === 'list'
   for (const id of ['edit', 'new-link', 'delete-note', 'open-topic', 'move-topic']) $(id).hidden = demo
-  renderRelatedLinks(note)
-}
 
-function renderRelatedLinks(note) {
   const related = document.createDocumentFragment()
   const noteLinks = demo ? links : detailRecord?.related ?? []
   for (const link of noteLinks.filter(item => item.source === note.id || item.target === note.id)) {
@@ -634,40 +628,6 @@ $('note-form').onsubmit = event => {
 }
 $('note-form').oninput = clearReview
 $('note-dialog').addEventListener('close', clearReview)
-
-function showCompletedReview(id, payload, result, sameEditor) {
-  const feedback = result.feedback
-  reviewed = { id, draft: JSON.stringify(payload) }
-  reviewNotice(feedback.summary, { ...feedback, responseBody: result.responseBody,
-    category: editingId ? undefined : feedback.category })
-  if (editingId || scope) return
-
-  void api('/graph/suggest-parent', 'POST', payload).then(({ parent }) => {
-    if (!sameEditor() || !parent || placement?.parentId) return
-    const destination = $('note-placement')
-    destination.replaceChildren(actionButton('Đặt trong ' + parent.title, () => {
-      placement = { parentId: parent.id }
-      destination.textContent = 'Vị trí · ' + parent.title
-    }))
-  }).catch(() => {})
-}
-
-async function waitForReview(id, payload, sameEditor) {
-  const deadline = Date.now() + 120000
-  while (sameEditor() && Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 1500))
-    if (!sameEditor()) return
-    const result = await api('/reviews/' + id)
-    if (!sameEditor()) return
-    if (result.status === 'completed') {
-      showCompletedReview(id, payload, result, sameEditor)
-      return
-    }
-    if (result.status === 'failed') throw new Error('AI chưa review được ghi chú. Hãy thử lại.')
-  }
-  if (sameEditor()) throw new Error('AI review lâu hơn dự kiến. Bạn có thể thử lại.')
-}
-
 $('request-review').onclick = async event => {
   const button = event.currentTarget
   const form = $('note-form')
@@ -687,7 +647,32 @@ $('request-review').onclick = async event => {
   reviewNotice('Đang chờ AI review…')
   try {
     const { id } = await api('/reviews', 'POST', { ...payload, provider })
-    await waitForReview(id, payload, sameEditor)
+    const deadline = Date.now() + 120000
+    while (sameEditor() && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 1500))
+      if (!sameEditor()) return
+      const result = await api('/reviews/' + id)
+      if (!sameEditor()) return
+      if (result.status === 'completed') {
+        const feedback = result.feedback
+        reviewed = { id, draft: JSON.stringify(payload) }
+        reviewNotice(feedback.summary, { ...feedback, responseBody: result.responseBody,
+          category: editingId ? undefined : feedback.category })
+        if (!editingId && !scope) {
+          void api('/graph/suggest-parent', 'POST', payload).then(({ parent }) => {
+            if (!sameEditor() || !parent || placement?.parentId) return
+            const destination = $('note-placement')
+            destination.replaceChildren(actionButton('Đặt trong ' + parent.title, () => {
+              placement = { parentId: parent.id }
+              destination.textContent = 'Vị trí · ' + parent.title
+            }))
+          }).catch(() => {})
+        }
+        return
+      }
+      if (result.status === 'failed') throw new Error('AI chưa review được ghi chú. Hãy thử lại.')
+    }
+    if (sameEditor()) throw new Error('AI review lâu hơn dự kiến. Bạn có thể thử lại.')
   } catch (error) {
     if (sameEditor()) {
       if (error.status === 409) await refreshReviewProvider()

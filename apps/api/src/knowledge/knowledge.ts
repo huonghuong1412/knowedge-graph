@@ -1,6 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Injectable, NotFoundException, Param, Post, Put } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
-import type { PoolClient, QueryResult } from 'pg'
+import type { QueryResult } from 'pg'
 import { Owner } from '../identity'
 import { Database } from '../platform'
 import { fingerprint, noteContent, noteRevision, resourceId, sourceFingerprint, textField } from './note'
@@ -8,15 +8,6 @@ import { chooseTargets } from './automatic-link'
 import { linkFields, noteFields, topicCategory } from './topics'
 import { formatReviewResponse } from '../review/response'
 import { isReviewFeedback } from '../../../../packages/contracts/src/review'
-
-type SaveNoteInput = {
-  reviewId?: unknown
-  revision?: unknown
-  acceptAiResponse?: unknown
-  acceptAiRevision?: unknown
-  parentId?: unknown
-  category?: unknown
-}
 
 function found(result: QueryResult) {
   if (!result.rowCount) throw new NotFoundException('Không tìm thấy tài nguyên.')
@@ -41,14 +32,37 @@ export class KnowledgeService {
 
   async save(owner: string, id: string | null, data: unknown) {
     const note = noteContent(data)
-    const input = data as SaveNoteInput
+    const input = data as { reviewId?: unknown; revision?: unknown; acceptAiResponse?: unknown; acceptAiRevision?: unknown; parentId?: unknown; category?: unknown }
     const review = input.reviewId == null ? null : resourceId(input.reviewId)
     if (!review && (input.acceptAiResponse === true || input.acceptAiRevision === true)) {
       throw new BadRequestException('Chọn kết quả AI cần lưu.')
     }
     const revision = id ? noteRevision(input.revision) : null
     return this.database.transaction(async client => {
-      const reviewedCategory = review ? await this.consumeReview(client, { review, owner, id, revision, note, input }) : null
+      let reviewedCategory: string | null = null
+      if (review) {
+        const { rows: [result] } = await client.query(`
+          UPDATE review_requests SET used_at=now()
+          WHERE id=$1 AND owner_id=$2 AND note_id IS NOT DISTINCT FROM $3::uuid
+            AND note_revision IS NOT DISTINCT FROM $4::integer AND status='completed' AND used_at IS NULL
+          RETURNING feedback,fingerprint,source_fingerprint
+        `, [review, owner, id, revision])
+        if (!result || !isReviewFeedback(result.feedback)) {
+          throw new ConflictException('Kết quả review không còn dùng được.')
+        }
+        const { feedback } = result
+        const sourceMatches = result.source_fingerprint === sourceFingerprint(note.sourceUrl)
+        let matches: boolean
+        if (input.acceptAiResponse === true) {
+          matches = sourceMatches && note.body === formatReviewResponse(feedback)
+        } else if (input.acceptAiRevision === true) {
+          matches = sourceMatches && feedback.revisedNote?.title === note.title && feedback.revisedNote?.body === note.body
+        } else {
+          matches = result.fingerprint === fingerprint(note)
+        }
+        if (!matches) throw new ConflictException('Nội dung không khớp kết quả review đã chọn.')
+        reviewedCategory = feedback.category?.trim() ?? null
+      }
 
       if (!id) {
         // Serialize creates within this account so simultaneous notes cannot both become isolated roots.
@@ -98,37 +112,6 @@ export class KnowledgeService {
       if (!updated.rowCount) throw new ConflictException('Ghi chú đã thay đổi. Hãy mở lại trước khi sửa.')
       return updated.rows[0]
     })
-  }
-
-  private async consumeReview(client: PoolClient, { review, owner, id, revision, note, input }: {
-    review: string
-    owner: string
-    id: string | null
-    revision: number | null
-    note: ReturnType<typeof noteContent>
-    input: SaveNoteInput
-  }) {
-    const { rows: [result] } = await client.query(`
-      UPDATE review_requests SET used_at=now()
-      WHERE id=$1 AND owner_id=$2 AND note_id IS NOT DISTINCT FROM $3::uuid
-        AND note_revision IS NOT DISTINCT FROM $4::integer AND status='completed' AND used_at IS NULL
-      RETURNING feedback,fingerprint,source_fingerprint
-    `, [review, owner, id, revision])
-    if (!result || !isReviewFeedback(result.feedback)) {
-      throw new ConflictException('Kết quả review không còn dùng được.')
-    }
-    const { feedback } = result
-    const sourceMatches = result.source_fingerprint === sourceFingerprint(note.sourceUrl)
-    let matches: boolean
-    if (input.acceptAiResponse === true) {
-      matches = sourceMatches && note.body === formatReviewResponse(feedback)
-    } else if (input.acceptAiRevision === true) {
-      matches = sourceMatches && feedback.revisedNote?.title === note.title && feedback.revisedNote?.body === note.body
-    } else {
-      matches = result.fingerprint === fingerprint(note)
-    }
-    if (!matches) throw new ConflictException('Nội dung không khớp kết quả review đã chọn.')
-    return feedback.category?.trim() ?? null
   }
 
   async deleteNote(owner: string, id: string) {
