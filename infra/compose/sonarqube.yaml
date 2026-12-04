@@ -1,0 +1,41 @@
+name: synapse-sonarqube
+
+services:
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    depends_on:
+      sonar-db:
+        condition: service_healthy
+    environment:
+      SONAR_JDBC_URL: jdbc:postgresql://sonar-db:5432/sonarqube
+      SONAR_JDBC_USERNAME: sonarqube
+      SONAR_JDBC_PASSWORD: ${SONAR_DB_PASSWORD:?Set SONAR_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:9000:9000"
+    ulimits:
+      nofile: 131072
+      nproc: 8192
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+
+  sonar-db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: sonarqube
+      POSTGRES_USER: sonarqube
+      POSTGRES_PASSWORD: ${SONAR_DB_PASSWORD:?Set SONAR_DB_PASSWORD in .env}
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, sonarqube, -d, sonarqube]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - sonar-postgres:/var/lib/postgresql/data
+
+volumes:
+  sonar-data:
+  sonar-extensions:
+  sonar-logs:
+  sonar-postgres:

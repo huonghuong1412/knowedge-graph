@@ -1,77 +1,87 @@
 # Synapse
 
-Synapse là kho kiến thức cá nhân cho nhiều tài khoản. Màn hình chính là đồ thị tương tác với các nút ghi chú, đường nối có hướng và nhãn quan hệ.
+Synapse là ứng dụng lưu kiến thức theo tài khoản. Màn hình chính là đồ thị nơ-ron tương tác. Người dùng có thể lưu ghi chú trực tiếp hoặc yêu cầu AI review.
 
-## Sử dụng
+| Project | Nhiệm vụ |
+|---|---|
+| `apps/client` | Next.js, Auth.js, React và Cytoscape. Nhận yêu cầu trình duyệt và gọi NestJS qua mạng nội bộ. |
+| `apps/api` | NestJS REST, PostgreSQL 17, Redis và Kafka. Sở hữu tài khoản, kho kiến thức, yêu cầu review và SQL migrations. |
+| `apps/review-worker` | NestJS, KafkaJS và Responses API của OpenAI hoặc DeepSeek. Xử lý review bất đồng bộ. |
+| `packages/contracts` | Hợp đồng sự kiện giữa API và worker. |
+| `infra` | Docker Compose, K3s, Prometheus và Grafana. |
 
-- Mở **Đồ thị mẫu** trên màn hình đăng nhập để xem cách Docker, Kubernetes, Grafana và các ghi chú khác liên kết với nhau.
-- Đăng ký bằng email và mật khẩu dài ít nhất 12 ký tự. Mỗi tài khoản bắt đầu với kho riêng.
-- Tạo ghi chú, chọn một nút rồi dùng **Liên kết** để nối tới ghi chú khác. Nhập từ khóa để định vị nút hoặc chọn **Nút lân cận** để xem các liên kết trực tiếp.
-- Đăng ký bản đầu dùng email làm tên đăng nhập. Xác minh quyền sở hữu email và đặt lại mật khẩu là các hạng mục tiếp theo.
+## Chạy local
 
-## Phát triển cục bộ
+### 1. Chuẩn bị Docker và tệp môi trường
 
-Cần Docker với Compose. Sao chép `.env.example` thành `.env`. Điền mật khẩu PostgreSQL và tạo giá trị riêng cho `SESSION_SECRET` với ít nhất 32 byte. Có thể tạo từng giá trị bằng `openssl rand -hex 32`. Sau đó chạy:
+Bật Docker Desktop hoặc Docker Engine. Dùng Docker Compose hỗ trợ `include` và chạy các lệnh từ thư mục gốc của repo, nơi có `compose.yaml`. Trên PowerShell, tạo `.env` nếu chưa có.
 
-```sh
-docker compose up --build
+```powershell
+docker compose version
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
 ```
 
-Mở `http://localhost:8080`. Nếu đổi địa chỉ truy cập, cập nhật `APP_ORIGIN` cho khớp chính xác. PostgreSQL dùng volume Docker để lưu dữ liệu giữa các lần khởi động lại.
+Mở `.env` và điền các giá trị sau.
 
-## Triển khai lên K3s
+| Biến | Giá trị để chạy local |
+|---|---|
+| `POSTGRES_PASSWORD` | Mật khẩu PostgreSQL do bạn đặt. Database và user mặc định đều là `synapse`. |
+| `SESSION_SECRET`, `AUTH_SECRET`, `WORKER_SECRET`, `IDENTITY_BRIDGE_SECRET` | Tạo một giá trị ngẫu nhiên riêng, tối thiểu 32 byte, cho mỗi biến. |
+| `APP_ORIGIN` | Giữ `http://localhost:8080` và dùng đúng địa chỉ này trong trình duyệt. |
 
-Các lệnh dưới đây dùng Bash trên Linux. Cần một cụm K3s với Traefik, StorageClass mặc định, tên miền trỏ về VPS, chứng chỉ TLS hợp lệ và registry mà cụm truy cập được.
+### 2. Chọn chế độ AI review
 
-1. Tạo image ứng dụng và đẩy vào registry.
+Để kiểm tra luồng ghi chú lần đầu, đặt `REVIEW_PROVIDER=stub`. Chế độ này dùng phản hồi mô phỏng và chạy được khi `REVIEW_API_KEY` cùng `REVIEW_MODEL` để trống.
 
-   ```sh
-   docker build -t registry.example.com/synapse/app:0.1.0 .
-   docker push registry.example.com/synapse/app:0.1.0
-   ```
+Để dùng AI thật, đặt `REVIEW_PROVIDER=openai` hoặc `deepseek` và điền `REVIEW_API_KEY`, `REVIEW_MODEL` tương ứng. Ví dụ với DeepSeek, dùng `REVIEW_MODEL=deepseek-flash`. [Cấu hình và chuyển nhà cung cấp AI](docs/engineer/ai-review.md)
 
-2. Đổi tên image trong `deploy/k8s/kustomization.yaml`. Đổi `APP_ORIGIN` trong `deploy/k8s/app.yaml` và cả hai chỗ có tên miền trong `deploy/k8s/ingress.yaml`. Nếu registry yêu cầu xác thực, cung cấp `imagePullSecrets` cho Pod.
-3. Tạo namespace, Secret ứng dụng và Secret TLS. Đặt hai giá trị bí mật trong tệp `synapse.env` nằm ngoài repository với các khóa `POSTGRES_PASSWORD` và `SESSION_SECRET`. Dùng chứng chỉ và khóa TLS do đơn vị cấp chứng chỉ cung cấp. Ingress dùng cổng HTTPS `websecure` của Traefik, nên hãy truy cập qua `https://`.
+Hai cấu hình tùy chọn:
 
-   ```sh
-   kubectl apply -f deploy/k8s/namespace.yaml
-   kubectl -n synapse create secret generic synapse-secrets --from-env-file=/secure/synapse.env
-   kubectl -n synapse create secret tls synapse-tls --cert=/secure/fullchain.pem --key=/secure/privkey.pem
-   kubectl apply -k deploy/k8s
-   kubectl -n synapse rollout status deployment/synapse-app
-   ```
+- **Google OAuth.** Điền `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`. Thêm callback `http://localhost:8080/api/auth/callback/google` vào OAuth client. Nếu để trống, có thể đăng ký bằng email và mật khẩu.
+- **Kho mẫu.** Đặt `SEED_DEMO=true` và điền `SEED_EMAIL`, `SEED_PASSWORD` với mật khẩu dài ít nhất 12 ký tự. API tạo dữ liệu mẫu khi email đó chưa tồn tại.
 
-4. Mở tên miền, thử tạo hai tài khoản và xác nhận mỗi tài khoản chỉ xem được đồ thị của mình. Cấu hình gia hạn chứng chỉ trước khi hết hạn. Bản đầu dùng một replica ứng dụng và giới hạn tần suất đăng nhập, đăng ký theo IP tại tiến trình đó.
+### 3. Khởi động và mở ứng dụng
 
-### Sao lưu và cập nhật
-
-Tạo bản sao lưu định kỳ và chuyển sang nơi lưu trữ có kiểm soát ngoài VPS. Tệp dump chứa dữ liệu riêng tư và thông tin tài khoản.
-
-```sh
-umask 077
-kubectl -n synapse exec synapse-db-0 -- pg_dump -U synapse -d synapse -Fc > synapse.dump
+```powershell
+docker compose up -d --build --wait
+docker compose ps
 ```
 
-Dùng `pg_restore --no-owner --exit-on-error -d <database-kiem-thu> synapse.dump` để thử khôi phục vào một cơ sở dữ liệu mới. Kiểm tra lại tài khoản, ghi chú và liên kết trên môi trường đó. Khi phát hành phiên bản mới, cập nhật tag image trong Kustomize và áp dụng lại cấu hình. Có thể quay về tag trước nếu phiên bản ứng dụng tương thích với schema hiện tại.
+Compose khởi động client, API, worker, PostgreSQL, Redis và Kafka. API chạy migration khi khởi động. Mở [Synapse tại localhost:8080](http://localhost:8080), đăng ký hoặc đăng nhập tài khoản mẫu rồi tạo và lưu ghi chú. Chọn **AI review** nếu muốn nhận góp ý hoặc dùng phản hồi AI làm nội dung. Mở một topic và tạo hai ghi chú có nội dung liên quan để xem cạnh tự động trong đồ thị con.
 
-## Prometheus và Grafana
+### Xem PostgreSQL qua Adminer
 
-Dùng Helm với chart `kube-prometheus-stack`. Grafana chỉ mở qua port-forward, còn Prometheus thu thập metrics từ cổng riêng của Pod ứng dụng.
+Sau khi chuẩn bị `.env`, chạy `docker compose up -d adminer` rồi mở [http://localhost:8082](http://localhost:8082). Chọn hệ quản trị **PostgreSQL**, máy chủ **postgres** và nhập thông tin từ `.env`. User và database mặc định đều là `synapse`.
 
-```sh
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm repo update
-helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
-  --namespace monitoring --create-namespace -f deploy/monitoring/values.yaml
-kubectl -n monitoring create configmap synapse-dashboard \
-  --from-file=deploy/monitoring/dashboard.json --dry-run=client -o yaml |
-  kubectl label --local -f - grafana_dashboard=1 -o yaml |
-  kubectl apply -f -
-kubectl -n monitoring port-forward svc/monitoring-grafana 3000:80
+### Xem log và dừng dự án
+
+Nếu web chưa mở được hoặc review vẫn đang chờ, kiểm tra trạng thái và log các dịch vụ liên quan.
+
+```powershell
+docker compose ps -a
+docker compose logs --tail=100 client api review-worker kafka
 ```
 
-Mở `http://localhost:3000` và chọn dashboard **Synapse · Vận hành**. Dùng tài khoản Grafana từ Secret của bản cài đặt. Dashboard hiển thị request, lỗi HTTP 5xx, độ trễ p95, CPU, RAM và số lần container ứng dụng khởi động lại.
+Để dừng, dùng `docker compose down`. Nếu đã bật Adminer, dùng `docker compose --profile tools down` để dừng cả giao diện quản trị. Hai lệnh này giữ volume dữ liệu PostgreSQL và Kafka cho lần chạy sau.
+
+## Tài liệu theo tính năng
+
+| Tính năng | Engineer | BA |
+|---|---|---|
+| Tài khoản, Auth.js và Google | [Định danh](docs/engineer/identity.md) | [Định danh](docs/ba/identity.md) |
+| Kho kiến thức và hoạt ảnh | [Đồ thị](docs/engineer/knowledge-graph.md) | [Đồ thị](docs/ba/knowledge-graph.md) |
+| AI review qua Kafka và Redis | [AI review](docs/engineer/ai-review.md) | [AI review](docs/ba/ai-review.md) |
+| Dữ liệu khởi tạo | [Seed](docs/engineer/seed.md) | [Seed](docs/ba/seed.md) |
+| Phân loại và tự nối ghi chú | [Phân loại và liên kết](docs/engineer/automatic-linking.md) | [Phân loại và liên kết](docs/ba/automatic-linking.md) |
+| Topic và đồ thị con | [Topic và đồ thị con](docs/engineer/topic-graphs.md) | [Topic và đồ thị con](docs/ba/topic-graphs.md) |
+| Báo cáo sử dụng LLM | [Usage theo nút](docs/engineer/llm-usage.md) | [Usage theo nút](docs/ba/llm-usage.md) |
+| Giao diện sáng và tối | [Chế độ giao diện](docs/engineer/appearance.md) | [Chế độ giao diện](docs/ba/appearance.md) |
+| Docker, K3s, Grafana, GitHub Actions và SonarQube | [Triển khai](docs/engineer/delivery.md) | [Triển khai](docs/ba/delivery.md) |
 
 ## Kiểm tra tích hợp
 
-Đặt `TEST_ORIGIN` là địa chỉ của môi trường thử nghiệm đang chạy, rồi dùng `npm test` với Node.js 22 trở lên. Kịch bản tạo hai tài khoản và dữ liệu mẫu để kiểm tra quyền sở hữu, thao tác trên liên kết, đăng xuất và đăng nhập lại. Dùng một cơ sở dữ liệu thử nghiệm riêng.
+Pull request chỉ chạy hai workflow kiểm tra tên nhánh và quét lỗ hổng dependency npm. Khi `main` nhận thay đổi, GitHub Actions chạy build, kiểm thử tích hợp, SonarQube, phát hành GHCR và triển khai K3s theo cấu hình. Phát hành yêu cầu kiểm thử tích hợp và SonarQube Quality Gate đều đạt. Xem [cách cấu hình CI/CD và các check bắt buộc](docs/engineer/delivery.md#github-actions).
+
+Kiểm thử tích hợp sử dụng AI mô phỏng. Để chạy lại trên môi trường thử nghiệm, khởi động Compose, đặt `TEST_ORIGIN=http://localhost:8080` và `TEST_API_URL=http://localhost:8081`, rồi chạy `npm test` bằng Node.js 24. Bài kiểm tra Auth.js dùng thêm `TEST_SEED_EMAIL` và `TEST_SEED_PASSWORD`. Kịch bản tạo tài khoản và ghi dữ liệu vào PostgreSQL thử nghiệm.

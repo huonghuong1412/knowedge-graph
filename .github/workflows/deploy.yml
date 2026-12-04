@@ -1,0 +1,48 @@
+name: Deploy verified images to K3s
+
+on:
+  workflow_call:
+    inputs:
+      client:
+        required: true
+        type: string
+      api:
+        required: true
+        type: string
+      worker:
+        required: true
+        type: string
+    secrets:
+      SYNAPSE_KUBECONFIG_B64:
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency: synapse-production
+    steps:
+      - name: Deploy verified images to K3s
+        shell: bash
+        env:
+          KUBE_CONFIG: ${{ secrets.SYNAPSE_KUBECONFIG_B64 }}
+          ORIGIN: ${{ vars.SYNAPSE_ORIGIN }}
+          CLIENT: ${{ inputs.client }}
+          API: ${{ inputs.api }}
+          WORKER: ${{ inputs.worker }}
+        run: |
+          set -euo pipefail
+          : "${KUBE_CONFIG:?Missing deployment kubeconfig}"
+          : "${ORIGIN:?Missing public origin}"
+          export KUBECONFIG="$RUNNER_TEMP/synapse-kubeconfig"
+          umask 077
+          trap 'rm -f "$KUBECONFIG"' EXIT
+          printf '%s' "$KUBE_CONFIG" | base64 --decode > "$KUBECONFIG"
+          kubectl -n synapse set image deployment/synapse-api api="$API"
+          kubectl -n synapse rollout status deployment/synapse-api --timeout=180s
+          kubectl -n synapse set image deployment/synapse-review-worker review-worker="$WORKER"
+          kubectl -n synapse rollout status deployment/synapse-review-worker --timeout=180s
+          kubectl -n synapse set image deployment/synapse-client client="$CLIENT"
+          kubectl -n synapse rollout status deployment/synapse-client --timeout=180s
+          curl --fail --silent --show-error --retry 4 --max-time 20 "$ORIGIN/api/openapi.json" > /dev/null

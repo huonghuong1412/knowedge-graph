@@ -1,0 +1,199 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synapse-client
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: synapse-client } }
+  template:
+    metadata: { labels: { app: synapse-client } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: client
+          image: synapse-client
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          ports:
+            - { name: http, containerPort: 3000 }
+          env:
+            - name: AUTH_URL
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: APP_ORIGIN }
+            - name: AUTH_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: AUTH_SECRET }
+            - name: IDENTITY_BRIDGE_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: IDENTITY_BRIDGE_SECRET }
+            - name: INTERNAL_API_URL
+              value: "http://synapse-api:8081"
+            - name: AUTH_GOOGLE_ID
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: GOOGLE_CLIENT_ID, optional: true }
+            - name: AUTH_GOOGLE_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: GOOGLE_CLIENT_SECRET, optional: true }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 15
+            timeoutSeconds: 6
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: synapse-client
+spec:
+  selector: { app: synapse-client }
+  ports:
+    - { name: http, port: 3000, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synapse-api
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: synapse-api } }
+  template:
+    metadata: { labels: { app: synapse-api } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: synapse-api
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          ports:
+            - { name: http, containerPort: 8081 }
+            - { name: metrics, containerPort: 9091 }
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: APP_ORIGIN
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: APP_ORIGIN }
+            - name: TRUST_PROXY
+              value: "1"
+            - name: SESSION_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: SESSION_SECRET }
+            - name: WORKER_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: WORKER_SECRET }
+            - name: IDENTITY_BRIDGE_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: IDENTITY_BRIDGE_SECRET }
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: GOOGLE_CLIENT_ID, optional: true }
+            - name: PGHOST
+              value: "synapse-db"
+            - name: PGUSER
+              value: "synapse"
+            - name: PGDATABASE
+              value: "synapse"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: POSTGRES_PASSWORD }
+            - name: REDIS_URL
+              value: "redis://synapse-redis:6379"
+            - name: KAFKA_BROKERS
+              value: "synapse-kafka:9092"
+            - name: REVIEW_PROVIDER
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_PROVIDER, optional: true }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 15
+            timeoutSeconds: 6
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: synapse-api
+spec:
+  selector: { app: synapse-api }
+  ports:
+    - { name: http, port: 8081, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: synapse-review-worker
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: synapse-review-worker } }
+  template:
+    metadata: { labels: { app: synapse-review-worker } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 1000
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: review-worker
+          image: synapse-review-worker
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          ports:
+            - { name: metrics, containerPort: 9091 }
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: INTERNAL_API_URL
+              value: "http://synapse-api:8081"
+            - name: WORKER_SECRET
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: WORKER_SECRET }
+            - name: KAFKA_BROKERS
+              value: "synapse-kafka:9092"
+            - name: REVIEW_PROVIDER
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_PROVIDER, optional: true }
+            - name: REVIEW_API_KEY
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: REVIEW_API_KEY, optional: true }
+            - name: REVIEW_MODEL
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: REVIEW_MODEL, optional: true }
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: { name: synapse-secrets, key: OPENAI_API_KEY, optional: true }
+            - name: OPENAI_MODEL
+              valueFrom:
+                configMapKeyRef: { name: synapse-config, key: OPENAI_MODEL, optional: true }
+          readinessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            timeoutSeconds: 6
+          livenessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            initialDelaySeconds: 15
+            timeoutSeconds: 6
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }

@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: synapse
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - dependencies.yaml
+  - apps.yaml
+  - ingress.yaml
+configMapGenerator:
+  - name: synapse-config
+    literals:
+      - APP_ORIGIN=https://knowledge.example.com
+      - REVIEW_PROVIDER=openai
+      - REVIEW_MODEL=
+images:
+  - name: synapse-client
+    newName: ghcr.io/example/synapse-client
+    newTag: bootstrap
+  - name: synapse-api
+    newName: ghcr.io/example/synapse-api
+    newTag: bootstrap
+  - name: synapse-review-worker
+    newName: ghcr.io/example/synapse-review-worker
+    newTag: bootstrap

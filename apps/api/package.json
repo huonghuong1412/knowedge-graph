@@ -12,6 +12,7 @@
     "@nestjs/swagger": "^11",
     "express": "^5",
     "express-session": "^1.18",
+    "google-auth-library": "^10",
     "connect-pg-simple": "^10",
     "helmet": "^8",
     "pg": "^8",

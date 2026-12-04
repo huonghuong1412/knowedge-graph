@@ -1,0 +1,25 @@
+name: Validate pull request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate branch name
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check source branch convention
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          pattern='^(feat|fix|hotfix|docs|refactor|test|chore|ci|build|perf|revert)/[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ ! "$BRANCH_NAME" =~ $pattern ]]; then
+            echo "::error::Use <type>/<lowercase-kebab-case>, for example feat/knowledge-graph or fix/note-layout."
+            echo "Allowed types: feat, fix, hotfix, docs, refactor, test, chore, ci, build, perf, revert."
+            exit 1
+          fi

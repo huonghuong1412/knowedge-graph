@@ -1,32 +1,69 @@
-services:
-  db:
-    image: postgres:17-alpine
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-synapse}
-      POSTGRES_DB: ${POSTGRES_DB:-synapse}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-    volumes:
-      - postgres:/var/lib/postgresql/data
-    healthcheck:
-      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
-      interval: 5s
-      timeout: 3s
-      retries: 12
+include:
+  - infra/compose/dependencies.yaml
 
-  app:
-    build: .
+services:
+  api:
+    image: synapse-local-api
+    build: { context: ., dockerfile: apps/api/Dockerfile }
     environment:
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      TRUST_PROXY: "1"
       SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
-      PGHOST: db
+      WORKER_SECRET: ${WORKER_SECRET:?Set WORKER_SECRET in .env}
+      IDENTITY_BRIDGE_SECRET: ${IDENTITY_BRIDGE_SECRET:?Set IDENTITY_BRIDGE_SECRET in .env}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      PGHOST: postgres
       PGUSER: ${POSTGRES_USER:-synapse}
       PGDATABASE: ${POSTGRES_DB:-synapse}
       PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      KAFKA_BROKERS: kafka:9092
+      REDIS_URL: redis://redis:6379
+      REVIEW_PROVIDER: ${REVIEW_PROVIDER:-openai}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      SEED_EMAIL: ${SEED_EMAIL:-}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
     depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:8080:8080"
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["127.0.0.1:8081:8081"]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8081/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 7s
+      retries: 15
 
-volumes:
-  postgres:
+  client:
+    image: synapse-local-client
+    build: { context: ., dockerfile: apps/client/Dockerfile }
+    environment:
+      AUTH_URL: ${APP_ORIGIN:-http://localhost:8080}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      INTERNAL_API_URL: http://api:8081
+      IDENTITY_BRIDGE_SECRET: ${IDENTITY_BRIDGE_SECRET:?Set IDENTITY_BRIDGE_SECRET in .env}
+      AUTH_GOOGLE_ID: ${GOOGLE_CLIENT_ID:-}
+      AUTH_GOOGLE_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["127.0.0.1:8080:3000"]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 6s
+      retries: 15
+
+  review-worker:
+    image: synapse-local-review-worker
+    build: { context: ., dockerfile: apps/review-worker/Dockerfile }
+    environment:
+      INTERNAL_API_URL: http://api:8081
+      WORKER_SECRET: ${WORKER_SECRET:?Set WORKER_SECRET in .env}
+      KAFKA_BROKERS: kafka:9092
+      REVIEW_PROVIDER: ${REVIEW_PROVIDER:-openai}
+      REVIEW_API_KEY: ${REVIEW_API_KEY:-}
+      REVIEW_MODEL: ${REVIEW_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+    restart: on-failure
+    depends_on:
+      kafka: { condition: service_healthy }
+      api: { condition: service_healthy }

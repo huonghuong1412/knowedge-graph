@@ -1,0 +1,42 @@
+name: Synapse CI/CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+
+  integration:
+    needs: build
+    uses: ./.github/workflows/integration.yml
+    with:
+      image-artifact: ${{ needs.build.outputs.image-artifact }}
+
+  quality:
+    uses: ./.github/workflows/sonarqube.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  publish:
+    needs: [build, integration, quality]
+    permissions:
+      packages: write
+    uses: ./.github/workflows/publish.yml
+    with:
+      image-artifact: ${{ needs.build.outputs.image-artifact }}
+
+  deploy:
+    if: vars.SYNAPSE_DEPLOY_ENABLED == 'true'
+    needs: publish
+    uses: ./.github/workflows/deploy.yml
+    with:
+      client: ${{ needs.publish.outputs.client }}
+      api: ${{ needs.publish.outputs.api }}
+      worker: ${{ needs.publish.outputs.worker }}
+    secrets:
+      SYNAPSE_KUBECONFIG_B64: ${{ secrets.SYNAPSE_KUBECONFIG_B64 }}

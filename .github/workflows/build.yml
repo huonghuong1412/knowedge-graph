@@ -1,0 +1,34 @@
+name: Build Docker images
+
+on:
+  workflow_call:
+    outputs:
+      image-artifact:
+        description: Artifact containing the three Docker images
+        value: ${{ jobs.build.outputs.image-artifact }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      image-artifact: synapse-images-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and export the three images
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in client api review-worker; do
+            docker build --file "apps/$app/Dockerfile" --tag "synapse-local-$app" .
+          done
+          docker save synapse-local-client synapse-local-api synapse-local-review-worker | gzip > "$RUNNER_TEMP/synapse-images.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synapse-images-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/synapse-images.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
