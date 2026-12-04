@@ -1,0 +1,20 @@
+{
+  "name": "@synapse/review-worker",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/apps/review-worker/src/main.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "kafkajs": "^2.2",
+    "prom-client": "^15",
+    "reflect-metadata": "^0.2",
+    "rxjs": "^7"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "typescript": "~5.9.0"
+  }
+}

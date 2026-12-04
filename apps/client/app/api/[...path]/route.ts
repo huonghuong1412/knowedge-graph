@@ -1,0 +1,64 @@
+import { backend, backendSession, publicOrigin } from '../../../lib/api-server'
+
+type Context = { params: Promise<{ path: string[] }> }
+const routes: Record<string, RegExp> = {
+  GET: /^(?:me|graph|openapi\.json|reviews\/[0-9a-f-]+)$/,
+  POST: /^(?:logout|notes|links|reviews)$/,
+  PUT: /^notes\/[0-9a-f-]+$/,
+  DELETE: /^(?:notes|links)\/[0-9a-f-]+$/
+}
+
+async function forward(req: Request, context: Context) {
+  const { path } = await context.params
+  const route = path.join('/')
+  if (!routes[req.method]?.test(route)) return Response.json({ error: 'Không tìm thấy tài nguyên.' }, { status: 404 })
+  if (req.method !== 'GET' && req.headers.get('origin') !== publicOrigin()) {
+    return Response.json({ error: 'Yêu cầu không đến từ địa chỉ ứng dụng.' }, { status: 403 })
+  }
+  const cookie = await backendSession(req)
+  if (!cookie && route === 'me') return Response.json(null, { headers: { 'cache-control': 'no-store' } })
+  if (!cookie && route !== 'openapi.json') {
+    return Response.json({ error: 'Vui lòng đăng nhập.' }, { status: 401 })
+  }
+  const withBody = req.method === 'POST' || req.method === 'PUT'
+  let body: string | undefined
+  if (withBody) {
+    const maximumBytes = 131072
+    const tooLarge = () => Response.json({ error: 'Nội dung quá dài.' }, { status: 413 })
+    if (Number(req.headers.get('content-length') ?? 0) > maximumBytes) return tooLarge()
+    const reader = req.body?.getReader()
+    if (reader) {
+      const decoder = new TextDecoder()
+      let size = 0
+      body = ''
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        size += value.byteLength
+        if (size > maximumBytes) {
+          await reader.cancel()
+          return tooLarge()
+        }
+        body += decoder.decode(value, { stream: true })
+      }
+      body += decoder.decode()
+    }
+  }
+  try {
+    const response = await backend('/api/' + path.map(encodeURIComponent).join('/'), req, {
+      method: req.method, body,
+      headers: withBody ? { 'content-type': 'application/json' } : undefined
+    }, cookie)
+    return new Response(response.status === 204 ? null : response.body, {
+      status: response.status,
+      headers: { 'content-type': response.headers.get('content-type') ?? 'application/json', 'cache-control': 'no-store' }
+    })
+  } catch {
+    return Response.json({ error: 'Dịch vụ đang bận. Vui lòng thử lại.' }, { status: 503 })
+  }
+}
+
+export const GET = forward
+export const POST = forward
+export const PUT = forward
+export const DELETE = forward

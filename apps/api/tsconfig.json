@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.services.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "dist"
+  },
+  "include": [
+    "src/**/*.ts",
+    "../../packages/contracts/src/**/*.ts"
+  ]
+}
